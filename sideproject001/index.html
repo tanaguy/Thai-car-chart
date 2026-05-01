@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thai Car Chart — ขับแล้วเป็นยังไง?</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --surface2: #f0f0f5;
+      --border: #d8d8e0;
+      --accent: #6254e8;
+      --text: #1a1a2e;
+      --muted: #7878a0;
+      --q-tl: rgba(34,197,94,0.10);
+      --q-tr: rgba(239,68,68,0.10);
+      --q-bl: rgba(59,130,246,0.10);
+      --q-br: rgba(234,179,8,0.10);
+    }
+
+    html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; }
+    #app { display: flex; height: 100vh; }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 260px; min-width: 260px;
+      background: var(--surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #sidebar-header {
+      padding: 14px 16px; background: var(--surface2);
+      border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    #sidebar-header h1 {
+      font-size: 15px; font-weight: 700;
+      background: linear-gradient(135deg, #7c6af7, #6254e8, #3b82f6);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    #sidebar-header p { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    #brand-filter {
+      padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 5px;
+      border-bottom: 1px solid var(--border);
+      overflow-y: auto; max-height: 108px; flex-shrink: 0;
+    }
+    .brand-btn {
+      padding: 3px 10px; border-radius: 20px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--muted); cursor: pointer; font-size: 11px; transition: all .15s;
+    }
+    .brand-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .brand-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    #search-box { padding: 8px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    #search-box input {
+      width: 100%; padding: 7px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      font-size: 12px; outline: none; transition: border-color .15s;
+    }
+    #search-box input:focus { border-color: var(--accent); }
+
+    #car-grid {
+      flex: 1; overflow-y: auto; padding: 8px;
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 6px; align-content: start;
+    }
+
+    .car-card {
+      background: var(--surface2); border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 8px; cursor: pointer; text-align: center;
+      position: relative; transition: all .15s; user-select: none;
+    }
+    .car-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(98,84,232,.1); }
+    .car-card.placed { border-color: #22c55e; background: #f0fdf4; }
+    .car-card .check { position: absolute; top: 5px; right: 6px; color: #22c55e; font-size: 13px; }
+
+    .car-img-wrap {
+      height: 52px; display: flex; align-items: center; justify-content: center;
+      margin-bottom: 5px; overflow: hidden;
+    }
+    .car-img-wrap img { max-height: 52px; max-width: 100%; object-fit: contain; }
+    .car-img-wrap .ph { font-size: 26px; opacity: .25; }
+
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid var(--border); border-top-color: var(--accent);
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .car-name { font-size: 11px; color: var(--text); font-weight: 500; line-height: 1.3; }
+    .car-brand { font-size: 10px; color: var(--muted); }
+
+    /* ── Main ── */
+    #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    #main-header {
+      padding: 12px 18px; background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-shrink: 0;
+    }
+    #main-header h2 { font-size: 14px; font-weight: 600; }
+    #main-header .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .header-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+    #car-count {
+      font-size: 12px; color: var(--muted);
+      background: var(--surface2); padding: 5px 10px;
+      border-radius: 6px; border: 1px solid var(--border); white-space: nowrap;
+    }
+    #clear-btn {
+      padding: 6px 14px; border-radius: 8px;
+      background: transparent; border: 1px solid #ef4444;
+      color: #ef4444; cursor: pointer; font-size: 12px;
+      transition: all .15s; white-space: nowrap;
+    }
+    #clear-btn:hover { background: #ef4444; color: #fff; }
+
+    #chart-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      padding: 36px;
+    }
+    #chart-container {
+      position: relative;
+      width: min(calc(100vh - 130px), calc(100vw - 300px));
+      aspect-ratio: 1 / 1; max-width: 720px; max-height: 720px;
+    }
+
+    /* ── Chart ── */
+    #chart {
+      width: 100%; height: 100%; border-radius: 14px;
+      overflow: hidden; border: 1px solid var(--border); position: relative;
+    }
+    /* Token overlay — same size as chart, overflows freely */
+    #chart-overlay {
+      position: absolute; inset: 0; pointer-events: none; overflow: visible;
+    }
+    #chart-overlay .chart-car { pointer-events: all; }
+    .quadrant { position: absolute; width: 50%; height: 50%; }
+    .q-tl { top:0; left:0; background: var(--q-tl); }
+    .q-tr { top:0; right:0; background: var(--q-tr); }
+    .q-bl { bottom:0; left:0; background: var(--q-bl); }
+    .q-br { bottom:0; right:0; background: var(--q-br); }
+    .axis-h { position: absolute; top:50%; left:0; right:0; height:1px; background: rgba(0,0,0,.1); }
+    .axis-v { position: absolute; left:50%; top:0; bottom:0; width:1px; background: rgba(0,0,0,.1); }
+
+    .axis-label {
+      position: absolute; font-weight: 700;
+      font-size: clamp(12px, 1.8vw, 17px); pointer-events: none;
+    }
+    .lbl-top    { top:10px;    left:50%;  transform:translateX(-50%); color:#1a1a2e; }
+    .lbl-bottom { bottom:10px; left:50%;  transform:translateX(-50%); color:#1a1a2e; }
+    .lbl-left   { left:10px;   top:50%;   transform:translateY(-50%); color:#1a1a2e; }
+    .lbl-right  { right:10px;  top:50%;   transform:translateY(-50%); color:#1a1a2e; }
+
+    /* ── Chart car tokens ── */
+    .chart-car {
+      position: absolute; transform: translate(-50%,-50%);
+      z-index: 10; cursor: grab; text-align: center;
+      user-select: none; will-change: left, top;
+    }
+    .chart-car.dragging { cursor: grabbing; z-index: 100; }
+    .chart-car img {
+      width: 90px; height: 55px; object-fit: contain;
+      filter: drop-shadow(0 2px 5px rgba(0,0,0,.18));
+      pointer-events: none; transition: transform .1s;
+      display: block; margin: 0 auto;
+    }
+    .chart-car:hover img { transform: scale(1.1); }
+    .chart-car .rm-btn {
+      position: absolute; top:-7px; right:-7px;
+      width:18px; height:18px; border-radius:50%;
+      background:#ef4444; color:#fff; border:none;
+      cursor:pointer; font-size:13px; line-height:1;
+      display:none; align-items:center; justify-content:center; z-index:200;
+    }
+    .chart-car:hover .rm-btn { display: flex; }
+
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    #toast {
+      position:fixed; bottom:24px; left:50%;
+      transform:translateX(-50%) translateY(60px);
+      background:#1a1a2e; color:#fff;
+      padding:8px 18px; border-radius:20px;
+      font-size:12px; transition:transform .3s; z-index:999; pointer-events:none;
+    }
+    #toast.show { transform:translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <h1>🚗 Thai Car Chart</h1>
+    </div>
+    <div id="brand-filter"></div>
+    <div id="search-box">
+      <input type="text" id="search-input" placeholder="ค้นหายี่ห้อ / รุ่น..." autocomplete="off" />
+    </div>
+    <div id="car-grid"></div>
+  </div>
+
+  <div id="main">
+    <div id="main-header">
+      <div>
+        <h2>Thai Car Driving Style Chart</h2>
+        <div class="sub">เลือกรถแล้วลากวางในกราฟเพื่อจัดอันดับสไตล์การขับ</div>
+      </div>
+      <div class="header-actions">
+        <div id="car-count">0 คัน</div>
+        <button id="clear-btn" onclick="clearChart()">ล้างกราฟ</button>
+      </div>
+    </div>
+
+    <div id="chart-wrap">
+      <div id="chart-container">
+        <div id="chart-overlay"></div>
+        <div id="chart">
+          <div class="quadrant q-tl"></div>
+          <div class="quadrant q-tr"></div>
+          <div class="quadrant q-bl"></div>
+          <div class="quadrant q-br"></div>
+          <div class="axis-h"></div>
+          <div class="axis-v"></div>
+          <div class="axis-label lbl-top">↑ ขับเร็ว</div>
+          <div class="axis-label lbl-bottom">ขับช้า ↓</div>
+          <div class="axis-label lbl-left">← ขับดี</div>
+          <div class="axis-label lbl-right">ขับเหี้ย →</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────
+// Car database — Thai market models
+// All wiki titles verified to have thumbnails via API
+// ─────────────────────────────────────────────
+const CAR_DB = [
+  // ── Pickup trucks (>50% of Thai new-car market) ──────────────────
+  { id:'toyota-hilux',         brand:'Toyota',       model:'Hilux Revo',          wiki:'Toyota_Hilux' },
+  { id:'isuzu-dmax',           brand:'Isuzu',        model:'D-Max',               wiki:'Isuzu_D-Max' },
+  { id:'ford-ranger',          brand:'Ford',         model:'Ranger',              wiki:'Ford_Ranger' },
+  { id:'mitsubishi-triton',    brand:'Mitsubishi',   model:'Triton',              wiki:'Mitsubishi_Triton' },
+  { id:'nissan-navara',        brand:'Nissan',       model:'Navara NP300',        wiki:'Nissan_Navara' },
+  { id:'mazda-bt50',           brand:'Mazda',        model:'BT-50',               wiki:'Mazda_BT-50' },
+  // ── Small / budget ───────────────────────────────────────────────
+  { id:'toyota-yaris',         brand:'Toyota',       model:'Yaris',               directUrl:'Toyota-Yaris%20L13.jpg' },
+  { id:'toyota-yaris-ativ',   brand:'Toyota',       model:'Yaris ATIV',          directUrl:'yaris%20ativ.webp' },
+  { id:'honda-city',           brand:'Honda',        model:'City',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/c/c3/2019_Honda_City_E_%28Indonesia%29_front_view.jpg' },
+  { id:'honda-brio',           brand:'Honda',        model:'Brio Amaze',          wiki:'Honda_Brio' },
+  { id:'mitsubishi-mirage',    brand:'Mitsubishi',   model:'Mirage',              wiki:'Mitsubishi_Mirage' },
+  { id:'mitsubishi-attrage',   brand:'Mitsubishi',   model:'Attrage',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/4/4d/2019_Mitsubishi_Attrage_GTS-LTD.jpg' },
+  { id:'nissan-almera',        brand:'Nissan',       model:'Almera',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/2/26/2019_Nissan_Almera_1.0L_Turbo_VL.jpg' },
+  { id:'nissan-march',         brand:'Nissan',       model:'March',               wiki:'Nissan_Micra' },
+  { id:'mazda2',               brand:'Mazda',        model:'Mazda2',              wiki:'Mazda2' },
+  { id:'honda-jazz',           brand:'Honda',        model:'Jazz / City HB',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/8/81/2018_Honda_Jazz_%28GK5_MY18%29_VTi_hatchback_%282018-11-26%29_01.jpg' },
+  { id:'suzuki-swift',         brand:'Suzuki',       model:'Swift',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/2/2c/2020_Suzuki_Swift_Facelift_IMG_1884.jpg' },
+  { id:'suzuki-ciaz',          brand:'Suzuki',       model:'Ciaz',                wiki:'Suzuki_Ciaz' },
+  // ── Mid sedans ───────────────────────────────────────────────────
+  { id:'toyota-corolla-altis', brand:'Toyota',       model:'Corolla Altis',       wiki:'Toyota_Corolla' },
+  { id:'toyota-camry',         brand:'Toyota',       model:'Camry',               wiki:'Toyota_Camry' },
+  { id:'honda-civic',          brand:'Honda',        model:'Civic',               wiki:'Honda_Civic' },
+  { id:'honda-accord',         brand:'Honda',        model:'Accord',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/e/e0/Honda_Accord_%28tenth_generation%3B_CV%29_%28front_view%29_in_16_Ilir_-_Palembang%2C_SS.jpg' },
+  { id:'mazda-3',              brand:'Mazda',        model:'Mazda3',              wiki:'Mazda3' },
+  { id:'toyota-prius',         brand:'Toyota',       model:'Prius',
+    directUrl:'https://imgcdn.zigwheels.co.th/large/gallery/color/33/365/toyota_prius_ture_blue_mica_metallic.jpg' },
+  // ── Crossovers / SUVs ────────────────────────────────────────────
+  { id:'toyota-yaris-cross',   brand:'Toyota',       model:'Yaris Cross',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/e/ee/2020-2024_Toyota_Yaris_Cross_Hybrid_Z.jpg' },
+  { id:'toyota-corolla-cross', brand:'Toyota',       model:'Corolla Cross',       wiki:'Toyota_Corolla_Cross' },
+  { id:'toyota-chr',           brand:'Toyota',       model:'C-HR',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/5/55/2017_Toyota_C-HR_%28NGX10R%29_Koba_2WD_hatchback_%282018-08-06%29_01.jpg' },
+
+  { id:'toyota-fortuner',      brand:'Toyota',       model:'Fortuner',            wiki:'Toyota_Fortuner' },
+  { id:'honda-crv',            brand:'Honda',        model:'CR-V',                wiki:'Honda_CR-V' },
+  { id:'honda-hrv',            brand:'Honda',        model:'HR-V',                wiki:'Honda_HR-V' },
+  { id:'honda-wrv',            brand:'Honda',        model:'WR-V',                wiki:'Honda_WR-V' },
+  { id:'honda-brv',            brand:'Honda',        model:'BR-V',                wiki:'Honda_BR-V' },
+  { id:'honda-city-hb',        brand:'Honda',        model:'City Hatchback',
+    directUrl:'https://s.isanook.com/au/0/ud/15/77988/2021hondacityhatchback1.jpg' },
+  { id:'mazda-cx5',            brand:'Mazda',        model:'CX-5',                wiki:'Mazda_CX-5' },
+  { id:'mazda-cx30',           brand:'Mazda',        model:'CX-30',               wiki:'Mazda_CX-30' },
+  { id:'mazda-cx8',            brand:'Mazda',        model:'CX-8',                wiki:'Mazda_CX-8' },
+  { id:'isuzu-mux',            brand:'Isuzu',        model:'MU-X',                wiki:'Isuzu_MU-X' },
+  { id:'ford-everest',         brand:'Ford',         model:'Everest',             wiki:'Ford_Everest' },
+  { id:'nissan-kicks',         brand:'Nissan',       model:'Kicks e-POWER',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/2/2d/Nissan_Kicks_P15_01_China_2018-03-20.jpg' },
+  { id:'nissan-terra',         brand:'Nissan',       model:'Terra',               wiki:'Nissan_Terra' },
+  { id:'nissan-sylphy',        brand:'Nissan',       model:'Sylphy',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/4/48/Nissan_Sylphy_B18_001.jpg' },
+  { id:'nissan-note',          brand:'Nissan',       model:'Note e-POWER',        wiki:'Nissan_Note' },
+  { id:'nissan-xtrail',        brand:'Nissan',       model:'X-Trail',             wiki:'Nissan_X-Trail' },
+
+  { id:'mg-zs',                brand:'MG',           model:'ZS',                  wiki:'MG_ZS' },
+
+  { id:'haval-h6',             brand:'Haval',        model:'H6',                  wiki:'Haval_H6' },
+
+  { id:'mitsubishi-outlander', brand:'Mitsubishi',   model:'Outlander',           wiki:'Mitsubishi_Outlander' },
+  // ── MPVs ─────────────────────────────────────────────────────────
+  { id:'toyota-avanza',        brand:'Toyota',       model:'Avanza',              wiki:'Toyota_Avanza' },
+  { id:'toyota-veloz',         brand:'Toyota',       model:'Veloz',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/8/8a/2022_Toyota_Veloz_20221010.jpg' },
+  { id:'toyota-innova',        brand:'Toyota',       model:'Innova Crysta',       wiki:'Toyota_Innova' },
+  { id:'mitsubishi-xpander',   brand:'Mitsubishi',   model:'Xpander',             wiki:'Mitsubishi_Xpander' },
+  { id:'toyota-alphard',       brand:'Toyota',       model:'Alphard',             wiki:'Toyota_Alphard' },
+  // ── Vans ─────────────────────────────────────────────────────────
+  { id:'toyota-hiace',         brand:'Toyota',       model:'Hiace Commuter',      wiki:'Toyota_HiAce' },
+  // ── Premium ──────────────────────────────────────────────────────
+
+  { id:'volvo-xc60',           brand:'Volvo',        model:'XC60',                wiki:'Volvo_XC60' },
+  { id:'bmw-3series',          brand:'BMW',          model:'3 Series',            wiki:'BMW_3_Series' },
+  { id:'bmw-x3',               brand:'BMW',          model:'X3',                  wiki:'BMW_X3' },
+  { id:'bmw-x5',               brand:'BMW',          model:'X5',                  wiki:'BMW_X5' },
+  { id:'merc-a',               brand:'Mercedes-Benz',model:'A-Class',             wiki:'Mercedes-Benz_A-Class' },
+  { id:'merc-cla',             brand:'Mercedes-Benz',model:'CLA-Class',           wiki:'Mercedes-Benz_CLA' },
+  { id:'merc-c',               brand:'Mercedes-Benz',model:'C-Class',             wiki:'Mercedes-Benz_C-Class' },
+  { id:'merc-e',               brand:'Mercedes-Benz',model:'E-Class',             wiki:'Mercedes-Benz_E-Class' },
+  { id:'merc-s',               brand:'Mercedes-Benz',model:'S-Class',             wiki:'Mercedes-Benz_S-Class' },
+  { id:'merc-gla',             brand:'Mercedes-Benz',model:'GLA',                 wiki:'Mercedes-Benz_GLA' },
+  { id:'merc-glb',             brand:'Mercedes-Benz',model:'GLB',                 wiki:'Mercedes-Benz_GLB' },
+  { id:'merc-glc',             brand:'Mercedes-Benz',model:'GLC',                 wiki:'Mercedes-Benz_GLC' },
+  { id:'merc-gle',             brand:'Mercedes-Benz',model:'GLE',                 wiki:'Mercedes-Benz_GLE' },
+  { id:'porsche-cayenne',      brand:'Porsche',      model:'Cayenne',             wiki:'Porsche_Cayenne' },
+  // ── EVs ──────────────────────────────────────────────────────────
+  { id:'byd-dolphin',          brand:'BYD',          model:'Dolphin',             wiki:'BYD_Dolphin' },
+  { id:'byd-atto3',            brand:'BYD',          model:'Atto 3',              wiki:'BYD_Atto_3' },
+  { id:'byd-seal',             brand:'BYD',          model:'Seal',                wiki:'BYD_Seal' },
+  { id:'byd-sealion6',         brand:'BYD',          model:'Sealion 6',           wiki:'BYD_Sealion' },
+  { id:'mg4',                  brand:'MG',           model:'MG4 EV',              wiki:'MG4_EV' },
+  { id:'tesla-model3',         brand:'Tesla',        model:'Model 3',             wiki:'Tesla_Model_3' },
+  { id:'tesla-modely',         brand:'Tesla',        model:'Model Y',             wiki:'Tesla_Model_Y' },
+  // ── Easter eggs (direct Commons URLs — Thai-specific images) ────
+  { id:'special-ambulance', brand:'Special', model:'🚑 รถพยาบาล',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/e/ef/Royal_Thai_Army%2C_Toyota_Hiace_ambulance..jpg' },
+  { id:'special-taxi',      brand:'Special', model:'🚕 แท็กซี่',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/5/58/Toyota_Corolla_Altis_%28E170%29_Yellow_Bangkok_Taxi.jpg' },
+  { id:'special-tuktuk',    brand:'Special', model:'🛺 ตุ๊กตุ๊ก',
+    directUrl:'https://upload.wikimedia.org/wikipedia/commons/f/fd/Tuc-tucs_en_la_Calle_Maha_Rat%2C_Bangkok%2C_Tailandia%2C_2013-08-22%2C_DD_01.jpg' },
+  { id:'special-songthaew', brand:'Special', model:'🚐 สองแถว',
+    wiki:'Songthaew' },
+  { id:'special-tukok',     brand:'Special', model:'🚛 รถตู้คอก',
+    directUrl:'image-1777555909066.png' },
+  { id:'special-kasib',     brand:'Special', model:'🛻 กระบะซิ่งพี่เอมออลนิว',
+    directUrl:'image-1777555887896.jpg' },
+];
+
+const brands = ['All', ...new Set(CAR_DB.map(c => c.brand))];
+
+// ─────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────
+const wikiCache  = {};   // id → url string (loaded) | null (no image)
+const chartCars  = [];
+let   activeBrand = 'All';
+let   searchQuery = '';
+let   prefetchDone = false;
+
+// ─────────────────────────────────────────────
+// Image loading — batch fetch (all titles in 2 API calls)
+// ─────────────────────────────────────────────
+const LS_PREFIX = 'wiki_v8_';
+
+// Pre-warm from localStorage on startup (images appear instantly on reload)
+CAR_DB.forEach(c => {
+  const v = localStorage.getItem(LS_PREFIX + c.id);
+  if (v) wikiCache[c.id] = v;
+});
+
+// Inject direct image URLs (bypass Wikipedia API for Thai-specific vehicles)
+CAR_DB.forEach(c => {
+  if (c.directUrl && !(c.id in wikiCache)) wikiCache[c.id] = c.directUrl;
+});
+
+async function fetchBatch(cars) {
+  // Build title → id map (Wikipedia normalises underscores to spaces)
+  const titleToId = {};
+  cars.forEach(c => { titleToId[c.wiki.replace(/_/g, ' ')] = c.id; });
+
+  const titles = cars.map(c => c.wiki).join('|');
+  const url = `https://en.wikipedia.org/w/api.php?action=query&titles=${titles}&prop=pageimages&format=json&pithumbsize=400&origin=*`;
+
+  const r = await fetch(url);
+  const d = await r.json();
+
+  // Apply Wikipedia's own normalisation entries so titles match
+  (d.query.normalized || []).forEach(n => {
+    const id = titleToId[n.from.replace(/_/g, ' ')];
+    if (id) titleToId[n.to] = id;
+  });
+
+  Object.values(d.query.pages || {}).forEach(page => {
+    const id = titleToId[page.title];
+    if (!id) return;
+    const imgUrl = page.thumbnail?.source || null;
+    wikiCache[id] = imgUrl;
+    if (imgUrl) localStorage.setItem(LS_PREFIX + id, imgUrl);
+  });
+}
+
+async function prefetchAllImages() {
+  const needed = CAR_DB.filter(c => c.wiki && !(c.id in wikiCache) && !c.directUrl);
+  if (needed.length === 0) { prefetchDone = true; renderCarGrid(); return; }
+
+  // Wikipedia API accepts up to 50 titles per request; run batches in parallel
+  const SIZE = 45;
+  const batches = [];
+  for (let i = 0; i < needed.length; i += SIZE) batches.push(needed.slice(i, i + SIZE));
+
+  try { await Promise.all(batches.map(fetchBatch)); } catch(e) { console.warn('prefetch error', e); }
+  prefetchDone = true;
+  renderCarGrid(); // re-render sidebar with loaded images
+}
+
+function patchCardImg(id, src) {
+  const w = document.querySelector(`#card-${CSS.escape(id)} .car-img-wrap`);
+  if (w) w.innerHTML = `<img src="${src}" alt="" loading="lazy">`;
+}
+
+function patchTokenImg(id, src) {
+  const img = document.querySelector(`#ccar-${CSS.escape(id)} img`);
+  if (img) { img.src = src; img.style.opacity = '1'; }
+}
+
+// ─────────────────────────────────────────────
+// Sidebar
+// ─────────────────────────────────────────────
+function renderBrandFilter() {
+  document.getElementById('brand-filter').innerHTML = brands.map(b =>
+    `<button class="brand-btn ${b===activeBrand?'active':''}" onclick="setActiveBrand('${b}')">${b}</button>`
+  ).join('');
+}
+
+function setActiveBrand(b) { activeBrand = b; renderBrandFilter(); renderCarGrid(); }
+
+function renderCarGrid() {
+  const list = CAR_DB.filter(c => {
+    const bOk = activeBrand === 'All' || c.brand === activeBrand;
+    const sOk = !searchQuery
+      || c.model.toLowerCase().includes(searchQuery)
+      || c.brand.toLowerCase().includes(searchQuery);
+    return bOk && sOk;
+  });
+
+  document.getElementById('car-grid').innerHTML = list.map(car => {
+    const placed  = chartCars.some(c => c.id === car.id);
+    const src     = wikiCache[car.id] || null;
+    const imgHtml = src           ? `<img src="${src}" alt="" loading="lazy">`
+                  : !prefetchDone ? `<div class="spinner"></div>`
+                                  : `<div class="ph">🚗</div>`;
+    return `
+      <div class="car-card ${placed?'placed':''}" id="card-${car.id}" onclick="toggleCar('${car.id}')">
+        ${placed ? '<span class="check">✓</span>' : ''}
+        <div class="car-img-wrap">${imgHtml}</div>
+        <div class="car-name">${car.model}</div>
+        <div class="car-brand">${car.brand}</div>
+      </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────
+// Chart
+// ─────────────────────────────────────────────
+function toggleCar(id) {
+  const idx = chartCars.findIndex(c => c.id === id);
+  if (idx >= 0) { chartCars.splice(idx, 1); renderChart(); renderCarGrid(); return; }
+
+  const car = CAR_DB.find(c => c.id === id);
+  if (!car) return;
+  const j = () => (Math.random() - .5) * 14;
+  chartCars.push({ id, car, x: 50 + j(), y: 50 + j() });
+  renderChart(); renderCarGrid();
+  showToast(`เพิ่ม ${car.model} ✓`);
+}
+
+function renderChart() {
+  const overlay = document.getElementById('chart-overlay');
+  overlay.querySelectorAll('.chart-car').forEach(e => e.remove());
+
+  chartCars.forEach(item => {
+    const src = wikiCache[item.id] || '';
+    const el  = document.createElement('div');
+    el.className = 'chart-car';
+    el.id = `ccar-${item.id}`;
+    el.style.left = item.x + '%';
+    el.style.top  = item.y + '%';
+    el.innerHTML  = `
+      <button class="rm-btn" onclick="event.stopPropagation();removeFromChart('${item.id}')">×</button>
+      <img src="${src}" alt="${item.car.model}" draggable="false" style="${src?'':'opacity:.15'}" />
+      `;
+
+    el.addEventListener('mousedown', e => startDrag(e, item, el));
+    el.addEventListener('touchstart', e => startDrag(e, item, el), { passive: false });
+    overlay.appendChild(el);
+  });
+
+  document.getElementById('car-count').textContent = chartCars.length + ' คัน';
+}
+
+function removeFromChart(id) {
+  const i = chartCars.findIndex(c => c.id === id);
+  if (i >= 0) chartCars.splice(i, 1);
+  renderChart(); renderCarGrid();
+}
+
+function clearChart() { chartCars.length = 0; renderChart(); renderCarGrid(); }
+
+// ─────────────────────────────────────────────
+// Drag
+// ─────────────────────────────────────────────
+let drag = null;
+
+function startDrag(e, item, el) {
+  if (e.target.classList.contains('rm-btn')) return;
+  e.preventDefault();
+  const pt   = e.touches ? e.touches[0] : e;
+  const rect = document.getElementById('chart-overlay').getBoundingClientRect();
+  el.classList.add('dragging');
+  drag = { item, el, rect, ox: item.x, oy: item.y, mx: pt.clientX, my: pt.clientY };
+}
+
+function applyDrag(clientX, clientY) {
+  if (!drag) return;
+  const { item, el, rect, ox, oy, mx, my } = drag;
+  item.x = ox + ((clientX - mx) / rect.width)  * 100;
+  item.y = oy + ((clientY - my) / rect.height) * 100;
+  el.style.left = item.x + '%';
+  el.style.top  = item.y + '%';
+}
+
+document.addEventListener('mousemove', e => applyDrag(e.clientX, e.clientY));
+document.addEventListener('touchmove', e => { e.preventDefault(); applyDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+document.addEventListener('mouseup',   () => { drag?.el.classList.remove('dragging'); drag = null; });
+document.addEventListener('touchend',  () => { drag?.el.classList.remove('dragging'); drag = null; });
+
+// ─────────────────────────────────────────────
+// Toast / Search / Init
+// ─────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+document.getElementById('search-input').addEventListener('input', e => {
+  searchQuery = e.target.value.toLowerCase(); renderCarGrid();
+});
+
+renderBrandFilter();
+renderCarGrid();   // first render: shows spinners while fetching
+renderChart();
+prefetchAllImages(); // fires 2 parallel batch requests, re-renders grid when done
+</script>
+</body>
+</html>
